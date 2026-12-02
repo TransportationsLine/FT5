@@ -1909,8 +1909,8 @@ function startMatch(m='friendly',o=null){
   mode=m;oppInfo=o;
   diff=m==='official'&&o?clamp(.8+.1*o.level,.8,1.5):1;
   matchId=Date.now()+'-'+Math.random().toString(36).slice(2,8);
-  endNote='';
-  scoreRed=scoreGreen=0;half=1; goalLog=[]; matchTime=HALF;kickTeam='red';
+  endNote='';ffNote='';lastEnd='';
+  scoreRed=scoreGreen=0;half=1;goalLog=[];matchTime=HALF;kickTeam='red';
   superLeft=superLvl()?3:0;slowT=0;
   cdV=3;cdT=0;
   resetPositions();
@@ -1932,7 +1932,7 @@ function updateHUD(){
   const tm=$('tm');
   tm.innerHTML=`<small>الشوط ${half}</small>${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
   tm.style.color=matchTime<=10?'#ff4444':matchTime<=30?'#ffaa00':'#ffd93d';
-  const c=getControlled(),sb=$('sb');
+  const c=OG()?getG():getControlled(),sb=$('sb');
   sb.style.width=c.stamina+'%';
   sb.style.background=c.stamina>50?'#4ecca3':c.stamina>20?'#ffd93d':'#ff4444';
   const nowT=performance.now();
@@ -1943,17 +1943,18 @@ function updateHUD(){
   const sup=$('sup');
   sup.style.display=(d==='block'&&superLvl())?'block':'none';
   sup.textContent='⚡ '+superLeft;
+    const mine=t=>OG()?t==='green':t==='red';
   let h='';
-  if(OG()){
-    h='🔗 متصل كضيف<small>عرض الملعب في الجزء 3 · اضغط هنا للخروج</small>';
+  if(netWarn&&online.on&&state!=='ended'){
+    h=netWarn;
   }else if(freezeTimer>0){
     h=`${Math.ceil(freezeTimer)}<small>${freezeReason}</small>`;
   }else if(state==='countdown'){
     h=(cdV>0?cdV:'انطلق!')+(mode==='official'&&oppInfo?`<small>ضد ${esc(oppInfo.name)} · مستوى ${oppInfo.level}</small>`:'');
   }else if(state==='goal'){
-    h=`⚽ هدف!<small>${lastScorer==='red'?'لفريقك':'للفريق الأخضر'}</small>`;
+   h=`⚽ هدف!<small>${mine(lastScorer)?'لفريقك':'للخصم'}</small>`;
   }else if(state==='foul'){
-    h=`${foulInfo.label}<small>${foulInfo.team==='red'?'لفريقك':'للفريق الأخضر'}</small>`;
+   h=`${foulInfo.label}<small>${mine(foulInfo.team)?'لفريقك':'للخصم'}</small>`;
   }else if(state==='halftime'){
     h=`نهاية الشوط الأول<div>${scoreRed} - ${scoreGreen}</div><small>الشوط الثاني: الإرسال للفريق الأخضر</small>`;
   }
@@ -1972,7 +1973,7 @@ const nm=mode==='official'&&oppInfo?esc(oppInfo.name):'الفريق الأخضر
     em.style.display='flex';
   }else if(em.style.display!=='none')em.style.display='none';
   if(h!==lastMsg){lastMsg=h;msg.innerHTML=h;msg.style.display=h?'flex':'none'}
-  msg.style.pointerEvents=(state==='ended'||OG())?'auto':'none';
+  msg.style.pointerEvents=state==='ended'?'auto':'none';
   msg.classList.toggle('big',state==='goal');
 }
 
@@ -2108,7 +2109,7 @@ function gameLoop(ts){
 }
 
 /* ================== الحساب ================== */
-const API_URL='https://script.google.com/macros/s/AKfycbww8xvb7S3t4d0tn75JWjEKRirbRYjMs-xUylW7kFUBsWzazqLhL6pHKBa7kRYucvNE/exec';
+const API_URL='https://script.google.com/macros/s/AKfycbxEc6EgKJr00Ied-65RgM47CaHPOleC4-wBRijed_RJC4Hpls9c5Tc0WdtEGkh7CGfx/exec';
 const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(_){return null}};
 const esc=x=>String(x).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const newToken=()=>[...crypto.getRandomValues(new Uint8Array(32))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -2144,7 +2145,8 @@ const ERR={
   too_early:'المباراة لم تنتهِ بعد',
   no_room:'انتهت صلاحية المباراة',
   bad_room:'مباراة غير صالحة',
-  server:'خطأ في الخادم'
+  server:'خطأ في الخادم',
+  in_match:'أنت في مباراة، أعد فتح اللعبة إن كانت عالقة'
 };
 
 const say=t=>{$('accmsg').textContent=t};
@@ -2221,8 +2223,8 @@ async function reportMatch(){
     if(r.ok&&r.status!=='pending'){acct=r.profile;up=!!r.leveledUp;st=r.status}else fail=true;
   }else up=localReport(off,gf,ga);
   const down=acct.level<before;
- endNote=fail?'تعذر حفظ النتيجة':st==='void'?'⚠️ النتيجتان غير متطابقتين، لم تُحتسب':up?`🎉 صعدت إلى المستوى ${acct.level}!`:down?`⬇️ نزلت إلى المستوى ${acct.level}`:off?`تقدّمك: ${acct.omWins}/3`:'';
-  saveAcct();renderAcc();
+   endNote=(ffNote?ffNote+'<br>':'')+(fail?'تعذر حفظ النتيجة':st==='void'?'⚠️ النتيجتان غير متطابقتين، لم تُحتسب':up?`🎉 صعدت إلى المستوى ${acct.level}!`:down?`⬇️ نزلت إلى المستوى ${acct.level}`:off?`تقدّمك: ${acct.omWins}/3`:'');
+   saveAcct();renderAcc();
 }
 
 async function initAccount(){
@@ -2334,7 +2336,7 @@ $('team').addEventListener('click',e=>{
 });
 
 const openTeam=()=>{
-  if(online.on){if(confirm('الخروج من المباراة؟'))leaveOnline();return}
+  if(online.on){if(confirm('الخروج من المباراة؟ ستُحسب خسارة 0-3'))quitMatch();return}
   if(state==='modal')return;
   tsel=null;renderTeam();openModal('team');
   /* يظهر زر الخروج فقط أثناء مباراة ودية ضد الكمبيوتر */
@@ -2435,14 +2437,17 @@ $('monl').onclick=async()=>{
       netSend({t:'start'});
       startMatch('official',{name:found.name,level:found.level});
       diff=1;
-    }  else{
+      }else{
       mode='official';oppInfo={name:found.name,level:found.level};
-      scoreRed=scoreGreen=0;goalLog=[];half=1;endNote='';lastEnd='';
+      scoreRed=scoreGreen=0;goalLog=[];half=1;endNote='';ffNote='';lastEnd='';
       state='playing';
       matchId=Date.now()+'-'+Math.random().toString(36).slice(2,8);
     }
 
-  }catch(_){note('تعذر الاتصال باللاعب')}
+  }catch(_){
+    api('release');netClose();online.on=false;online.role=null;
+    note('تعذر الاتصال باللاعب');
+  }
   bt.disabled=false;
 };
 
@@ -2502,10 +2507,11 @@ function netStart(room,role){
   const pc=net.pc=new RTCPeerConnection(ICE);
   return new Promise((ok,fail)=>{
     const t0=Date.now();
-    const setup=dc=>{
+     const setup=dc=>{
       net.dc=dc;
-      dc.onopen=()=>ok();
-      dc.onmessage=e=>{try{net.onmsg&&net.onmsg(JSON.parse(e.data))}catch(_){}};
+      dc.onopen=()=>{net.last=Date.now();ok()};
+      dc.onmessage=e=>{net.last=Date.now();try{net.onmsg&&net.onmsg(JSON.parse(e.data))}catch(_){}};
+      dc.onclose=()=>{net.last=Math.min(net.last||0,Date.now()-10000)};
     };
     pc.onicecandidate=e=>{if(e.candidate)sig({c:e.candidate})};
     pc.onconnectionstatechange=()=>{
@@ -2635,6 +2641,7 @@ function applyGreenInput(){
 /* استقبال الرسائل */
 net.onmsg=m=>{
   if(m.t==='start'){online.on=true;online.role='guest';state='playing'}
+  else if(m.t==='quit')oppForfeit('quit');
   else if(m.t==='in'&&OH()){
     gIn.x=clamp(+m.x||0,-1,1);gIn.y=clamp(+m.y||0,-1,1);
     gIn.ch=!!m.ch;gIn.sp=!!m.sp;gIn.t=performance.now();
@@ -2643,8 +2650,7 @@ net.onmsg=m=>{
     else if(m.a==='shoot')gShoot(clamp(+m.p||.6,.4,1));
     else if(m.a==='slide')getG().slide();
     else if(m.a==='switch')gSwitch();
-  }
-    else if(m.t==='snap'&&net.role==='guest'&&net.dc){
+  }else if(m.t==='snap'&&net.role==='guest'&&net.dc){
     online.on=true;online.role='guest';onSnap(m);
   }
 };
@@ -2742,6 +2748,44 @@ function guestSmooth(fs){
   else{ball.x+=(bt.x-ball.x)*k;ball.y+=(bt.y-ball.y)*k}
   ball.h=bt.h;
 }
+
+
+/* ================== الانسحاب والانقطاع (الجزء 4) ================== */
+let ffNote='',netWarn='';
+/* الخصم انسحب أو انقطع: أفوز 3-0 */
+function oppForfeit(why){
+  if(!online.on||state==='ended'||state==='menu')return;
+  netWarn='';
+  if(OG()){scoreRed=0;scoreGreen=3}else{scoreRed=3;scoreGreen=0}
+  ffNote=why==='quit'?'🏳️ الخصم انسحب، فزت 3-0':'🔌 انقطع اتصال الخصم، فزت 3-0';
+  state='ended';
+  netClose();
+  reportMatch();
+}
+/* أنا أنسحب: أخسر 0-3 */
+async function quitMatch(){
+  if(!online.on)return;
+  const room=net.room,wasPlaying=state!=='ended';
+  for(let i=0;i<3;i++)setTimeout(()=>netSend({t:'quit'}),i*100);
+  setTimeout(netClose,500);
+  online.on=false;online.role=null;netWarn='';
+  state='menu';
+  if(!wasPlaying)return;
+  $('who').textContent='🏳️ انسحبت: تُحسب خسارة 0-3';
+  const r=await api('forfeit',{room});
+  if(r.ok){acct=r.profile;saveAcct()}
+  setTimeout(renderAcc,3500);
+}
+/* مراقبة الاتصال: نبضة كل ثانية، تحذير بعد 5 ث، انسحاب بعد 15 ث */
+setInterval(()=>{
+  if(!online.on||state==='menu'||state==='ended'||!net.dc){netWarn='';return}
+  netSend({t:'ping'});
+  const gap=Date.now()-(net.last||Date.now());
+  if(gap>15000)oppForfeit('lost');
+  else if(gap>5000)netWarn='⚠️ الخصم منقطع<small>ننتظر عودته '+Math.max(0,Math.ceil(15-gap/1000))+' ث</small>';
+  else netWarn='';
+},1000);
+
 
 
 /* ================== بدء ================== */
