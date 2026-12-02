@@ -924,7 +924,7 @@ function applyBallFx(ts,fs,bx,bz){
     if(s.life<=0){s.m.visible=false;continue}
     s.m.material.opacity=Math.min(.6,s.life/4*.6);
   }
-  const f=superActive()?FX[superLvl()]:null;
+  const lv=OG()?gFx:(superActive()?superLvl():0);const f=lv?FX[lv]:null;
   if(f){
     fxOn=1;
     const mdl=f.model?MODELS[f.model]:null;
@@ -1918,10 +1918,7 @@ function startMatch(m='friendly',o=null){
 }
 
 const msg=$('msg');
-msg.addEventListener('pointerdown',()=>{
-  if(state==='ended')state='menu';
-  else if(OG())leaveOnline();
-});
+msg.addEventListener('pointerdown',()=>{if(state==='ended')state='menu'});
 
 function startFreeze(reason){freezeTimer=2.5;freezeReason=reason}
 
@@ -1962,12 +1959,13 @@ function updateHUD(){
   }
     const em=$('endm');
   if(state==='ended'){
-    const w=scoreRed>scoreGreen?'🏆 فاز فريقك':scoreGreen>scoreRed?'😔 فاز الفريق الأخضر':'🤝 تعادل';
-    const nm=mode==='official'&&oppInfo?esc(oppInfo.name):'الفريق الأخضر';
-    const gl=goalLog.map(g=>`<div style="color:${g.team==='red'?'#ff5a5f':'#00d97e'}">⚽ ${fmtT(g.t)} · ${g.team==='red'?'فريقك':nm}${g.p?' · '+esc(g.p):''}</div>`).join('')||'<div class="hint">لا أهداف</div>';
+   const mS=OG()?scoreGreen:scoreRed,oS=OG()?scoreRed:scoreGreen,my=OG()?'green':'red';
+const w=mS>oS?'🏆 فاز فريقك':oS>mS?'😔 فاز الخصم':'🤝 تعادل';
+const nm=mode==='official'&&oppInfo?esc(oppInfo.name):'الفريق الأخضر';
+    const gl=goalLog.map(g=>`<div style="color:${g.team==='red'?'#ff5a5f':'#00d97e'}">⚽ ${fmtT(g.t)} · ${g.team===my?'فريقك':nm}${g.p?' · '+esc(g.p):''}</div>`).join('')||'<div class="hint">لا أهداف</div>';
     const html=`<div style="font-size:16px;font-weight:bold">${w}</div>
       <div style="direction:ltr;display:flex;justify-content:center;gap:16px;font-size:46px;font-weight:bold;margin:4px 0"><span style="color:#ff5a5f">${scoreRed}</span><span>-</span><span style="color:#00d97e">${scoreGreen}</span></div>
-      <div style="direction:ltr;display:flex;justify-content:space-between;font-size:12px;opacity:.85"><span>فريقك</span><span>${nm}</span></div>
+      <div style="direction:ltr;display:flex;justify-content:space-between;font-size:12px;opacity:.85"><span>${OG()?nm:'فريقك'}</span><span>${OG()?'فريقك':nm}</span></div>
       <h3>الأهداف</h3><div style="font-size:13px;line-height:1.7">${gl}</div>
       <div class="hint">${endNote}</div>`;
     if(html!==lastEnd){lastEnd=html;$('endbody').innerHTML=html}
@@ -1995,7 +1993,7 @@ function render3d(ts,fs=1){
   }
   applyBallFx(ts,fs,bx,bz);
   updParts(fs/60);
-  const c=getControlled();
+  const c=OG()?getG():getControlled();
   selM.visible=!c.isDown;
   selM.position.set(c.mesh.position.x,0,c.mesh.position.z);
   cone.position.y=6.6+Math.sin(ts*.008)*.4;
@@ -2102,6 +2100,8 @@ function gameLoop(ts){
   let n=0;
   while(acc>=STEP&&n<5){step(STEP);acc-=STEP;n++}
   if(n>=5)acc=0;
+    if(OH())hostSend(ts);
+  if(OG())guestSmooth(fdt*60*sc);
   render3d(ts,fdt*60*sc);
   updateHUD();
   requestAnimationFrame(gameLoop);
@@ -2208,7 +2208,7 @@ function localReport(off,gf,ga){
 
 async function reportMatch(){
   const before=acct.level;
-  const off=mode==='official',gf=scoreRed,ga=scoreGreen;
+  const off=mode==='official',gf=OG()?scoreGreen:scoreRed,ga=OG()?scoreRed:scoreGreen;
   let up=false,fail=false,st='ok';
   if(API_URL){
     const body={type:off?'official':'friendly',goalsFor:gf,goalsAgainst:ga,matchId};
@@ -2334,7 +2334,7 @@ $('team').addEventListener('click',e=>{
 });
 
 const openTeam=()=>{
-  if(online.on)return;
+  if(online.on){if(confirm('الخروج من المباراة؟'))leaveOnline();return}
   if(state==='modal')return;
   tsel=null;renderTeam();openModal('team');
   /* يظهر زر الخروج فقط أثناء مباراة ودية ضد الكمبيوتر */
@@ -2435,7 +2435,12 @@ $('monl').onclick=async()=>{
       netSend({t:'start'});
       startMatch('official',{name:found.name,level:found.level});
       diff=1;
-    }else state='playing';
+    }  else{
+      mode='official';oppInfo={name:found.name,level:found.level};
+      scoreRed=scoreGreen=0;goalLog=[];half=1;endNote='';lastEnd='';
+      state='playing';
+      matchId=Date.now()+'-'+Math.random().toString(36).slice(2,8);
+    }
 
   }catch(_){note('تعذر الاتصال باللاعب')}
   bt.disabled=false;
@@ -2639,6 +2644,9 @@ net.onmsg=m=>{
     else if(m.a==='slide')getG().slide();
     else if(m.a==='switch')gSwitch();
   }
+    else if(m.t==='snap'&&net.role==='guest'&&net.dc){
+    online.on=true;online.role='guest';onSnap(m);
+  }
 };
 
 /* الضيف يرسل مدخلاته */
@@ -2654,6 +2662,86 @@ setInterval(()=>{
   }
   netSend({t:'in',x:+x.toFixed(2),y:+y.toFixed(2),ch:sprintHeld,sp:!!(keys.ShiftLeft||keys.ShiftRight)});
 },33);
+
+
+/* ================== مزامنة الملعب (الجزء 3) ================== */
+const r1=v=>Math.round(v*10)/10,r2=v=>Math.round(v*100)/100;
+let snapT=0,gFx=0;const evq=[];const bt={x:0,y:0,h:0};
+/* المضيف يسجّل الأصوات ليرسلها للضيف */
+for(const k in sfx){const f=sfx[k];sfx[k]=(...a)=>{if(OH())evq.push([k,a[0]]);return f(...a)}}
+
+function packP(p){
+  let fl=0,dx=0,dy=0;
+  if(p.isDown)fl|=1;
+  if(p.sliding>0){fl|=2;dx=p.slideDirX;dy=p.slideDirY}
+  if(p.bicycleT>0){fl|=4;dx=p.bicycleDirX;dy=p.bicycleDirY}
+  if(p.diveT>0){fl|=8;if(p.diveV>0)fl|=128}
+  if(p.kickT>0){fl|=16;if(!(fl&6)){dx=p.kickDirX;dy=p.kickDirY}}
+  if(p.jump>0)fl|=32;
+  if(p.celeb>0)fl|=64;
+  return [r1(p.x),r1(p.y),r2(p.vx),r2(p.vy),fl,r2(dx),r2(dy)];
+}
+function hostSend(ts){
+  if(ts-snapT<50||state==='menu')return;
+  snapT=ts;
+  netSend({t:'snap',s:state,sr:scoreRed,sg:scoreGreen,mt:Math.round(matchTime*10)/10,h:half,cd:cdV,
+    ls:lastScorer,fi:foulInfo?{team:foulInfo.team,label:foulInfo.label}:null,
+    fz:freezeTimer>0?Math.ceil(freezeTimer):0,fr:freezeReason,
+    p:[...redTeam,...greenTeam].map(packP),
+    b:[r1(ball.x),r1(ball.y),r1(ball.h),r2(ball.vx),r2(ball.vy),r2(ball.vh)],
+    gs:gIn.sel,st:Math.round(getG().stamina),fx:superActive()?superLvl():0,
+    gl:goalLog.map(g=>[g.team==='red'?0:1,Math.round(g.t),g.p]),ev:evq.splice(0)});
+}
+
+/* ---- الضيف ---- */
+const FLT=[['sliding',2,.35],['bicycleT',4,.6],['diveT',8,.45],['kickT',16,.25],['jump',32,.4],['celeb',64,2]];
+function onSnap(m){
+  if(state==='ended'||m.s==='menu')return;
+  const ps=[...redTeam,...greenTeam];
+  m.p.forEach((a,i)=>{
+    const p=ps[i];if(!p)return;
+    const fl=a[4],pf=p._fl||0;
+    p._tx=a[0];p._ty=a[1];p.vx=a[2];p.vy=a[3];
+    p.isDown=!!(fl&1);
+    for(const [k,bit,full] of FLT){
+      if(fl&bit){if(!(pf&bit))p[k]=full}else p[k]=0;
+    }
+    if(fl&8)p.diveV=(fl&128)?1:-1;
+    if(a[5]||a[6]){
+      p.slideDirX=p.bicycleDirX=p.kickDirX=a[5];
+      p.slideDirY=p.bicycleDirY=p.kickDirY=a[6];
+    }
+    p._fl=fl;
+  });
+  const b=m.b;
+  bt.x=b[0];bt.y=b[1];bt.h=b[2];ball.vx=b[3];ball.vy=b[4];ball.vh=b[5];
+  scoreRed=m.sr;scoreGreen=m.sg;matchTime=m.mt;half=m.h;cdV=m.cd;lastScorer=m.ls;
+  if(m.fi)foulInfo=m.fi;
+  freezeTimer=m.fz;freezeReason=m.fr;
+  gIn.sel=m.gs;getG().stamina=m.st;gFx=m.fx;
+  goalLog=m.gl.map(a=>({team:a[0]?'green':'red',t:a[1],p:a[2]}));
+  for(const [k,a] of m.ev)try{sfx[k](a)}catch(_){}
+  const wasEnded=m.s==='ended';
+  state=m.s;
+  if(wasEnded)reportMatch();      /* الضيف يرسل نتيجته للخادم */
+}
+function guestSmooth(fs){
+  const dt=fs/60,k=clamp(.35*fs,0,1);
+  for(const p of all()){
+    if(p._tx===undefined)continue;
+    p._tx+=p.vx*fs;p._ty+=p.vy*fs;
+    if(Math.hypot(p._tx-p.x,p._ty-p.y)>80){p.x=p._tx;p.y=p._ty}
+    else{p.x+=(p._tx-p.x)*k;p.y+=(p._ty-p.y)*k}
+    p.walk+=len(p.vx,p.vy)*.12*fs;
+    for(const [t] of FLT)p[t]=Math.max(0,p[t]-dt);
+  }
+  bt.x+=ball.vx*fs;bt.y+=ball.vy*fs;
+  if(bt.h>0||ball.vh>0){bt.h=Math.max(0,bt.h+ball.vh*fs);ball.vh-=BALL_GRAVITY*fs}
+  else{const f=Math.pow(BALL_FRICTION,fs);ball.vx*=f;ball.vy*=f}
+  if(Math.hypot(bt.x-ball.x,bt.y-ball.y)>80){ball.x=bt.x;ball.y=bt.y}
+  else{ball.x+=(bt.x-ball.x)*k;ball.y+=(bt.y-ball.y)*k}
+  ball.h=bt.h;
+}
 
 
 /* ================== بدء ================== */
