@@ -1027,6 +1027,7 @@ function setSelected(idx,lock=.5){
   selectedRed=idx;switchLock=lock;sfx.sw();
 }
 function switchPlayer(){
+  if(OG()){netSend({t:'act',a:'switch'});return}
   let best=-1,bd=Infinity;
   redTeam.forEach((p,i)=>{
     if(i===selectedRed||p.isGK||p.isDown)return;
@@ -1035,6 +1036,9 @@ function switchPlayer(){
   });
   setSelected(best,1.5);
 }
+
+function slideMine(){if(OG())netSend({t:'act',a:'slide'});else getControlled().slide()}
+
 function autoSwitchToPossessor(p){
   if(p&&p.team==='red')setSelected(redTeam.indexOf(p));
 }
@@ -1348,8 +1352,9 @@ function setPiece(f){
       }
     }
   }
-  restartTaker=team==='red'?null:tk;restartT=.7;restartKind=kind;
+restartTaker=(team==='red'||OH())?null:tk;restartT=.7;restartKind=kind;
 if(team==='red')setSelected(redTeam.indexOf(tk),.5);
+else if(OH())gSetSel(greenTeam.indexOf(tk),.5);
 }
 
 /* ================== الذكاء الاصطناعي ================== */
@@ -1359,7 +1364,7 @@ function aiUpdate(dt){
   redTeam.forEach((p,i)=>{
     if(i!==selectedRed&&!p.isDown)aiPlayer(p,'red',poss);
   });
-  greenTeam.forEach(p=>{if(!p.isDown)aiPlayer(p,'green',poss)});
+  greenTeam.forEach(p=>{if(!p.isDown&&!(OH()&&p===getG()))aiPlayer(p,'green',poss)});
 }
 
 function aiPlayer(p,team,poss){
@@ -1628,7 +1633,7 @@ addEventListener('keydown',e=>{
   if(state!=='playing'||e.repeat)return;
   if(e.code==='KeyF')shootPress();
   if(e.code==='KeyQ')switchPlayer();
-  if(e.code==='KeyE')getControlled().slide();
+  if(e.code==='KeyE')slideMine();
   if(e.code==='Space')doPass(.5);
 });
 addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='KeyF')shootRelease()});
@@ -1724,6 +1729,7 @@ function goalInAimDir(p,aim){
 }
 
 function doPass(power){
+  if(OG()){netSend({t:'act',a:'pass',p:power});return}
   const p=getControlled();
   if(!p||p.isDown)return;
   if(canBicycle(p)){
@@ -1749,6 +1755,7 @@ function doPass(power){
 }
 
 function doShoot(power){
+  if(OG()){netSend({t:'act',a:'shoot',p:power});return}
   const p=getControlled();
   if(!p||p.isDown)return;
   if(canBicycle(p)){
@@ -1847,7 +1854,7 @@ hold($('bchase'),
   ()=>{sprintHeld=false}
 );
 hold($('bsw'),()=>{if(state==='playing')switchPlayer()});
-hold($('bsl'),()=>{if(state==='playing')getControlled().slide()});
+hold($('bsl'),()=>{if(state==='playing')slideMine()});
 
 /* لمس الملعب: رفعة لزميل */
 const rc=new THREE.Raycaster();
@@ -1892,7 +1899,7 @@ function resetPositions(){
     x:W/2,y:H/2,h:0,vh:0,vx:0,vy:0,spin:0,
     lastTouch:null,cd:0,target:null,supShot:-1,supOwner:null
   });
-  selectedRed=3;goalP=null;restartTaker=null;
+  selectedRed=3; gIn.sel=3;gIn.lock=0;gIn.x=gIn.y=0;gIn.t=performance.now(); goalP=null;restartTaker=null;
   const k=(kickTeam==='red'?redTeam:greenTeam)[3];
   k.x=W/2+(kickTeam==='red'?-22:22);k.y=H/2;
   ball.lastTouch=k;k.hasBall=true;
@@ -1911,7 +1918,10 @@ function startMatch(m='friendly',o=null){
 }
 
 const msg=$('msg');
-msg.addEventListener('pointerdown',()=>{if(state==='ended')state='menu'});
+msg.addEventListener('pointerdown',()=>{
+  if(state==='ended')state='menu';
+  else if(OG())leaveOnline();
+});
 
 function startFreeze(reason){freezeTimer=2.5;freezeReason=reason}
 
@@ -1937,7 +1947,9 @@ function updateHUD(){
   sup.style.display=(d==='block'&&superLvl())?'block':'none';
   sup.textContent='⚡ '+superLeft;
   let h='';
-  if(freezeTimer>0){
+  if(OG()){
+    h='🔗 متصل كضيف<small>عرض الملعب في الجزء 3 · اضغط هنا للخروج</small>';
+  }else if(freezeTimer>0){
     h=`${Math.ceil(freezeTimer)}<small>${freezeReason}</small>`;
   }else if(state==='countdown'){
     h=(cdV>0?cdV:'انطلق!')+(mode==='official'&&oppInfo?`<small>ضد ${esc(oppInfo.name)} · مستوى ${oppInfo.level}</small>`:'');
@@ -1962,7 +1974,7 @@ function updateHUD(){
     em.style.display='flex';
   }else if(em.style.display!=='none')em.style.display='none';
   if(h!==lastMsg){lastMsg=h;msg.innerHTML=h;msg.style.display=h?'flex':'none'}
-  msg.style.pointerEvents=state==='ended'?'auto':'none';
+  msg.style.pointerEvents=(state==='ended'||OG())?'auto':'none';
   msg.classList.toggle('big',state==='goal');
 }
 
@@ -2022,6 +2034,7 @@ let acc=0;
 const STEP=1/60;
 
 function step(dt){
+  if(OG())return;
   if(freezeTimer>0){
     freezeTimer-=dt;
     if(freezeTimer<=0){freezeTimer=0;freezeReason=''}
@@ -2045,6 +2058,7 @@ function step(dt){
     }
     autoSwitch(dt);
     applyInputs();
+    if(OH()){gAuto(dt);applyGreenInput()}
     aiUpdate(dt);
     all().forEach(p=>p.update(dt));
     const sc=ball.update(dt);
@@ -2320,6 +2334,7 @@ $('team').addEventListener('click',e=>{
 });
 
 const openTeam=()=>{
+  if(online.on)return;
   if(state==='modal')return;
   tsel=null;renderTeam();openModal('team');
   /* يظهر زر الخروج فقط أثناء مباراة ودية ضد الكمبيوتر */
@@ -2361,6 +2376,7 @@ function renderStats(){
     `<div class="hint">المستوى ${a.level} · الصعود بعد 3 انتصارات (${a.omWins}/3)</div>`;
 }
 const openStats=async()=>{
+  if(online.on)return;
   if(state==='modal')return;
   renderStats();openModal('stats');
   const r=await api('ping');
@@ -2374,6 +2390,7 @@ $('aclose').onclick=()=>closeModal('acc');
 $('endgo').onclick=()=>{
   if(state!=='ended')return;
   try{if(typeof netClose==='function')netClose()}catch(_){}
+  online.on=false;online.role=null;
   resetPositions();
   state='menu';
 };
@@ -2412,7 +2429,14 @@ $('monl').onclick=async()=>{
   try{
     await netStart(found.room,found.role);
     note('✅ تم الاتصال بـ '+found.name+' ('+(found.role==='host'?'مضيف':'ضيف')+')');
-    /* الجزء 2 سيبدأ المباراة من هنا */
+   
+        online.on=true;online.role=found.role;
+    if(found.role==='host'){
+      netSend({t:'start'});
+      startMatch('official',{name:found.name,level:found.level});
+      diff=1;
+    }else state='playing';
+
   }catch(_){note('تعذر الاتصال باللاعب')}
   bt.disabled=false;
 };
@@ -2502,6 +2526,134 @@ function netStart(room,role){
     })();
   });
 }
+
+
+/* ================== اللعب الأونلاين ================== */
+const online={on:false,role:null};
+const OG=()=>online.on&&online.role==='guest';
+const OH=()=>online.on&&online.role==='host';
+const gIn={x:0,y:0,ch:false,sp:false,sel:3,lock:0,t:0};
+const getG=()=>greenTeam[gIn.sel];
+
+function leaveOnline(){
+  netClose();online.on=false;online.role=null;state='menu';
+}
+function gAim(p){
+  if(len(gIn.x,gIn.y)>.25)return norm(gIn.x,gIn.y);
+  if(len(p.vx,p.vy)>.5)return norm(p.vx,p.vy);
+  return {x:-1,y:0};
+}
+function gMate(p,aim){
+  let best=null,bs=-1e9;
+  for(const m of greenTeam){
+    if(m===p||m.isGK||m.isDown)continue;
+    const d=dist(p.x,p.y,m.x,m.y);
+    if(d<50)continue;
+    const c=((m.x-p.x)*aim.x+(m.y-p.y)*aim.y)/(d||1);
+    if(c<.4)continue;
+    const free=Math.min(...redTeam.map(o=>dist(o.x,o.y,m.x,m.y)));
+    const s=c*3-d/400+free/200;
+    if(s>bs){bs=s;best=m}
+  }
+  return best;
+}
+function gSetSel(i,lock=.5){
+  if(i<0||i===gIn.sel)return;
+  const o=getG();o.isSprinting=false;o.setInput(0,0);
+  gIn.sel=i;gIn.lock=lock;
+}
+function gPass(power){
+  const p=getG();if(!p||p.isDown)return;
+  const aim=gAim(p);
+  if(canBicycle(p)&&aim.x*(ball.x-p.x)+aim.y*(ball.y-p.y)<0){bicycleKick(p,aim.x*3,aim.y*3);return}
+  if(canHead(p)){
+    const g=norm(M-p.x,H/2-p.y),useGoal=(g.x*aim.x+g.y*aim.y)>.4;
+    head(p,power,useGoal?(M-p.x):aim.x*2,useGoal?(H/2-p.y):aim.y*2);return;
+  }
+  const m=gMate(p,aim);
+  if(m){if(passTo(p,m,clamp(power,.3,1)))gSetSel(greenTeam.indexOf(m),.4);return}
+  kickBall(p,Math.max(.3,power),aim.x,aim.y);
+}
+function gShoot(power){
+  const p=getG();if(!p||p.isDown)return;
+  const aim=gAim(p);
+  if(canBicycle(p)&&aim.x*(ball.x-p.x)+aim.y*(ball.y-p.y)<0){bicycleKick(p,aim.x*3,aim.y*3);return}
+  if(canHead(p)){head(p,power,M-p.x,H/2-p.y);return}
+  const g=norm(M-ball.x,H/2-ball.y);
+  const n=norm(g.x*.7+aim.x*.3,g.y*.7+aim.y*.3);
+  kickBall(p,Math.max(.4,power),n.x,n.y,null,clamp((power-.6)*6,0,2.4));
+}
+function gSwitch(){
+  let best=-1,bd=Infinity;
+  greenTeam.forEach((p,i)=>{
+    if(i===gIn.sel||p.isGK||p.isDown)return;
+    const d=dist(p.x,p.y,ball.x,ball.y);
+    if(d<bd){bd=d;best=i}
+  });
+  gSetSel(best,1.5);
+}
+function gAuto(dt){
+  gIn.lock=Math.max(0,gIn.lock-dt);
+  const cur=getG();
+  if(gIn.lock>0||cur.sliding>0)return;
+  if(ball.target&&ball.target.team==='green'&&(ball.h>0||ball.vh>0))return;
+  const poss=findPossessor();
+  if(poss&&poss.team==='green'){gSetSel(greenTeam.indexOf(poss),0);return}
+  const tx=poss?poss.x:ball.x+ball.vx*6,ty=poss?poss.y:ball.y+ball.vy*6;
+  let best=-1,bd=Infinity;
+  greenTeam.forEach((p,i)=>{
+    if(p.isGK||p.isDown)return;
+    const d=dist(p.x,p.y,tx,ty);
+    if(d<bd){bd=d;best=i}
+  });
+  if(best<0)return;
+  if(cur.isGK){gSetSel(best,0);return}
+  const cd=cur.isDown?Infinity:dist(cur.x,cur.y,tx,ty);
+  if(best!==gIn.sel&&bd<cd*.85-8)gSetSel(best,0);
+}
+function applyGreenInput(){
+  const p=getG();
+  if(!p||p.isDown)return;
+  /* انقطعت مدخلات الضيف: وقّف اللاعب */
+  const idle=performance.now()-gIn.t>1500;
+  let ix=idle?0:gIn.x,iy=idle?0:gIn.y;
+  if(gIn.ch&&!idle){
+    if(Math.abs(ix)<.1&&Math.abs(iy)<.1){
+      const dx=ball.x-p.x,dy=ball.y-p.y;
+      if(len(dx,dy)>15){const n=norm(dx,dy);ix=n.x;iy=n.y}
+    }
+    p.isSprinting=true;
+  }else p.isSprinting=!idle&&gIn.sp;
+  p.setInput(ix,iy);
+}
+
+/* استقبال الرسائل */
+net.onmsg=m=>{
+  if(m.t==='start'){online.on=true;online.role='guest';state='playing'}
+  else if(m.t==='in'&&OH()){
+    gIn.x=clamp(+m.x||0,-1,1);gIn.y=clamp(+m.y||0,-1,1);
+    gIn.ch=!!m.ch;gIn.sp=!!m.sp;gIn.t=performance.now();
+  }else if(m.t==='act'&&OH()&&state==='playing'){
+    if(m.a==='pass')gPass(clamp(+m.p||.5,.3,1));
+    else if(m.a==='shoot')gShoot(clamp(+m.p||.6,.4,1));
+    else if(m.a==='slide')getG().slide();
+    else if(m.a==='switch')gSwitch();
+  }
+};
+
+/* الضيف يرسل مدخلاته */
+setInterval(()=>{
+  if(!OG())return;
+  let x=joy.vx,y=joy.vy;
+  if(Math.abs(x)<.1&&Math.abs(y)<.1){
+    x=y=0;
+    if(keys.KeyW||keys.ArrowUp)y-=1;
+    if(keys.KeyS||keys.ArrowDown)y+=1;
+    if(keys.KeyA||keys.ArrowLeft)x-=1;
+    if(keys.KeyD||keys.ArrowRight)x+=1;
+  }
+  netSend({t:'in',x:+x.toFixed(2),y:+y.toFixed(2),ch:sprintHeld,sp:!!(keys.ShiftLeft||keys.ShiftRight)});
+},33);
 
 
 /* ================== بدء ================== */
