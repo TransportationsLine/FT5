@@ -95,10 +95,24 @@ body.has-install-bar #bookConfirmBar { bottom: 62px; }
   font-family: 'Cairo', sans-serif; font-size: 14px;
 }
 body.has-install-bar { padding-bottom: 80px; }
+#rotate{position:fixed;inset:0;z-index:1500;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0d1b2a;text-align:center;padding:20px;font-weight:bold;font-size:20px}
+#rotate i{font-style:normal;font-size:70px;animation:rot 1.6s ease-in-out infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}70%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
+@media (orientation:landscape) and (max-height:500px){
+  #menu{gap:6px;padding:6px}
+  #menu h1{font-size:22px;margin:0}
+  #menu button{padding:7px;font-size:14px}
+  #menu small{display:none}
+  #pad{width:clamp(180px,50vh,260px)}
+  #joy{width:clamp(120px,34vh,170px)}
+  #ctl{padding-left:max(12px,env(safe-area-inset-left));padding-right:max(12px,env(safe-area-inset-right))}
+}
 </style>
 </head>
 <body>
 <canvas id="gl"></canvas>
+<div id="rotate"><i>📱</i><div>أدِر الهاتف إلى الوضع العرضي</div><button class="mbtn" id="bland">ملء الشاشة</button></div>
 <div id="hud"><span id="sr">0</span><span id="tm">02:00</span><span id="sg">0</span></div>
 <div id="sbw"><div id="sb"></div></div>
 <div id="msg"></div><div id="sup"></div>
@@ -410,88 +424,6 @@ class Player{
     });
     this.build();
   }
-  build(){
-    const isRef=this.team==='ref',isRed=this.team==='red',gk=this.isGK;
-    const shirt=gk?0xffb703:isRef?0xffd400:isRed?0xe63946:0x06d6a0;
-    const shorts=gk||isRef?0x1a1a1a:0xffffff,socks=gk||isRef?0x1a1a1a:shirt;
-    const skin=SKINS[(this.number*3+(isRed?0:1))%SKINS.length];
-    const hairC=HAIRS[(this.number*2+(isRed?1:0))%HAIRS.length];
-    const hand=gk?0xffffff:skin;
-    const r=this.mesh=new THREE.Group();
-    const i=this.inner=new THREE.Group();
-    r.add(i);
-    const sph=(rad,seg,c,x,y,z,sx=1,sy=1,sz=1,sh)=>{const m=new THREE.Mesh(new THREE.SphereGeometry(rad,seg,Math.max(4,seg*0.75|0)),mat(c));m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=!!sh;return m};
-    
-    const torso=new THREE.Mesh(new THREE.CylinderGeometry(.95,.62,1.35,12,2),mat(shirt));
-    torso.scale.z=.52;torso.position.y=3.2;torso.castShadow=true;
-    const shL=sph(.34,10,shirt,-.92,3.7,0,1,.85,.9,true);
-    const shR=sph(.34,10,shirt,.92,3.7,0,1,.85,.9,true);
-    const chest=sph(.82,12,shirt,0,3.45,.1,1,.7,.45,true);
-    const pelvis=new THREE.Mesh(new THREE.CylinderGeometry(.7,.78,.7,12),mat(shorts));
-    pelvis.scale.z=.55;pelvis.position.y=2.15;pelvis.castShadow=true;
-    const neck=new THREE.Mesh(new THREE.CylinderGeometry(.24,.28,.32,8),mat(skin));
-    neck.position.y=4.02;neck.castShadow=true;
-    const head=new THREE.Mesh(new THREE.SphereGeometry(.52,18,16),mat(skin));
-    head.position.y=4.32;head.scale.set(.92,1.05,.95);head.castShadow=true;
-    const jaw=sph(.42,10,skin,0,4.12,.06,1,.7,.9,true);
-    const hair=new THREE.Mesh(new THREE.SphereGeometry(.55,16,10,0,Math.PI*2,0,Math.PI*.5),mat(hairC));
-    hair.position.set(0,4.36,-.05);hair.scale.set(.95,1.02,.98);
-    const earL=sph(.12,6,skin,-.5,4.32,0,1,1.2,.7);
-    const earR=sph(.12,6,skin,.5,4.32,0,1,1.2,.7);
-    i.add(torso,shL,shR,chest,pelvis,neck,head,jaw,hair,earL,earR);
-    
-    this.legs=[];this.knees=[];
-    for(const sx of[-.38,.38]){
-      const lg=new THREE.Group();lg.position.set(sx,2.1,0);
-      const thigh=new THREE.Mesh(new THREE.CylinderGeometry(.3,.24,.95,10),mat(skin));
-      thigh.position.y=-.45;thigh.castShadow=true;
-      const shortLeg=new THREE.Mesh(new THREE.CylinderGeometry(.34,.3,.5,10),mat(shorts));
-      shortLeg.position.y=-.2;shortLeg.castShadow=true;
-      lg.add(shortLeg,thigh);
-      const kn=new THREE.Group();kn.position.y=-.95;
-      kn.add(sph(.24,8,skin,0,.02,.02,1,.9,.95,true));
-      const calf=new THREE.Mesh(new THREE.CylinderGeometry(.2,.14,.75,10),mat(socks));
-      calf.position.y=-.42;calf.castShadow=true;
-      const foot=new THREE.Mesh(new THREE.BoxGeometry(.28,.2,.62),mat(0x111111));
-      foot.position.set(0,-.86,.14);foot.castShadow=true;
-      const toe=sph(.14,8,0x111111,0,-.88,.42,1,.7,1);
-      kn.add(calf,foot,toe);
-      lg.add(kn);i.add(lg);this.legs.push(lg);this.knees.push(kn);
-    }
-    
-    this.arms=[];this.forearms=[];
-    for(const sx of[-1.02,1.02]){
-      const ar=new THREE.Group();ar.position.set(sx,3.62,0);
-      const upper=new THREE.Mesh(new THREE.CylinderGeometry(.24,.2,.75,10),mat(shirt));
-      upper.position.y=-.4;upper.castShadow=true;
-      ar.add(upper);
-      const fa=new THREE.Group();fa.position.y=-.82;
-      fa.add(sph(.18,8,skin,0,0,0,1,.9,.9,true));
-      const fore=new THREE.Mesh(new THREE.CylinderGeometry(.17,.13,.62,10),mat(skin));
-      fore.position.y=-.35;fore.castShadow=true;
-      const handM=sph(.16,8,hand,0,-.7,.02,1,1.1,.7);
-      fa.add(fore,handM);
-      ar.add(fa);i.add(ar);this.arms.push(ar);this.forearms.push(fa);
-    }
-    
-    if(!isRef){
-      const nc=document.createElement('canvas');nc.width=nc.height=64;
-      const nx=nc.getContext('2d');
-      nx.fillStyle=gk?'#222':'#fff';nx.font='bold 46px Arial';
-      nx.textAlign='center';nx.textBaseline='middle';
-      nx.fillText(String(gk?1:this.number),32,34);
-      const nm=new THREE.Mesh(new THREE.PlaneGeometry(.85,.85),
-        new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(nc),transparent:true}));
-      nm.position.set(0,3.25,-.46);nm.rotation.y=Math.PI;i.add(nm);
-    }
-    
-    const cv=document.createElement('canvas');cv.width=128;cv.height=48;
-    this.lc=cv;this.lt=new THREE.CanvasTexture(cv);
-    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:this.lt,transparent:true,depthTest:false}));
-    sp.scale.set(4.4,1.65,1);sp.position.y=5.75;sp.renderOrder=10;this.sprite=sp;
-    r.add(sp);
-    scene.add(r);
-  }
   setCode(t){
     if(this.code===t)return;this.code=t;
     const c=this.lc.getContext('2d');c.clearRect(0,0,128,48);
@@ -504,7 +436,7 @@ class Player{
   bound(){this.x=clamp(this.x,PR+M,W-PR-M);this.y=clamp(this.y,PR+M,H-PR-M)}
   kicked(dx,dy){const n=norm(dx,dy);this.kickDirX=n.x;this.kickDirY=n.y;this.kickT=.25}
   slide(){
-    if(this.slideCd>0||this.sliding>0||this.isDown)return;
+    if(this.slideCd>0||this.sliding>0||this.isDown||ownsBall(this))return;
     if(len(this.inputX,this.inputY)<.1){this.slideDirX=this.facing;this.slideDirY=0}
     else{const n=norm(this.inputX,this.inputY);this.slideDirX=n.x;this.slideDirY=n.y}
     this.sliding=.35;this.slideCd=1.5;sfx.slide();
@@ -567,80 +499,251 @@ class Player{
     }
     this.walk+=len(this.vx,this.vy)*.12;
   }
-  sync(){
-    const m=this.mesh,i=this.inner,sp=len(this.vx,this.vy);
-    const L=this.legs,K=this.knees,A=this.arms,F=this.forearms;
-    m.position.set((this.x-W/2)*S,0,(this.y-H/2)*S);
-    
-    let th=this.heading,snap=false;
-    if(this.bicycleT>0){th=Math.atan2(this.bicycleDirX,this.bicycleDirY);snap=true}
-    else if(this.sliding>0){th=Math.atan2(this.slideDirX,this.slideDirY);snap=true}
-    else if(this.kickT>0)th=Math.atan2(this.kickDirX,this.kickDirY);
-    else if(sp>.3&&!this.isDown)th=Math.atan2(this.vx,this.vy);
-    if(this.isGK){th=this.team==='red'?Math.PI/2:-Math.PI/2;snap=true}
-    if(snap)this.heading=th;
-    else this.heading+=Math.atan2(Math.sin(th-this.heading),Math.cos(th-this.heading))*.28;
-    m.rotation.y=this.heading;
-    
-    i.rotation.set(0,0,0);i.position.y=0;
-    const pose=(l0,k0,l1,k1,a0,f0,a1,f1)=>{
-      L[0].rotation.x=l0;K[0].rotation.x=k0;
-      L[1].rotation.x=l1;K[1].rotation.x=k1;
-      A[0].rotation.x=a0;F[0].rotation.x=f0;
-      A[1].rotation.x=a1;F[1].rotation.x=f1;
+}
+
+/* ---- هيئة اللاعب ---- */
+const THIGH=1.15,SHIN=1.13,ANKLE=.2,HIP=THIGH+SHIN+ANKLE;
+
+const GEO={};
+const cyl=(a,b,h)=>GEO[`c${a},${b},${h}`]||(GEO[`c${a},${b},${h}`]=new THREE.CylinderGeometry(a,b,h,12));
+const sphere=r=>GEO['s'+r]||(GEO['s'+r]=new THREE.SphereGeometry(r,r>.25?18:10,r>.25?14:8));
+function part(parent,geo,color,x,y,z,sx=1,sy=1,sz=1,shadow=true){
+  const m=new THREE.Mesh(geo,typeof color==='number'?mat(color):color);
+  m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=shadow;
+  parent.add(m);return m;
+}
+function group(parent,x,y,z){
+  const g=new THREE.Group();g.position.set(x,y,z);parent.add(g);return g;
+}
+
+/* الجذع: شكل انسيابي (خصر ضيق وصدر عريض) */
+const torsoGeo=new THREE.LatheGeometry(
+  [[.46,0],[.45,.2],[.49,.45],[.60,.75],[.68,1.0],[.69,1.17],[.58,1.34],[.34,1.45],[.18,1.5]]
+  .map(a=>new THREE.Vector2(a[0],a[1])),24);
+
+const hex=c=>'#'+c.toString(16).padStart(6,'0');
+function jersey(shirt,trim,num,numColor){
+  const c=document.createElement('canvas');c.width=c.height=256;
+  const x=c.getContext('2d');
+  x.fillStyle=hex(shirt);x.fillRect(0,0,256,256);
+  x.fillStyle=trim;
+  x.fillRect(0,0,256,12);                    /* ياقة */
+  x.fillRect(60,0,8,256);x.fillRect(188,0,8,256); /* خطوط جانبية */
+  if(num!==null){
+    x.save();x.translate(128,115);x.scale(.55,1);
+    x.fillStyle=numColor;x.font='bold 100px Arial';
+    x.textAlign='center';x.textBaseline='middle';
+    x.fillText(String(num),0,0);x.restore();
+  }
+  const t=new THREE.CanvasTexture(c);t.anisotropy=4;
+  return new THREE.MeshLambertMaterial({map:t});
+}
+
+Player.prototype.build=function(){
+  const isRef=this.team==='ref',isRed=this.team==='red',gk=this.isGK;
+  const shirt=gk?0xffb703:isRef?0xffd400:isRed?0xe63946:0x06d6a0;
+  const shorts=gk||isRef?0x1a1a1a:isRed?0xffffff:0x12263a;
+  const socks=gk||isRef?0x1a1a1a:shirt;
+  const seed=this.number*3+(isRed?0:2);
+  const skin=SKINS[seed%SKINS.length];
+  const hair=HAIRS[(seed+1)%HAIRS.length];
+  const boot=[0x111111,0xf5f5f5,0x1565ff,0xff5a00][seed%4];
+  const hand=gk?0xffffff:skin;
+
+  const r=this.mesh=new THREE.Group();
+  const i=this.inner=group(r,0,0,0);
+  const hips=this.hips=group(i,0,HIP,0);
+
+  /* الحوض والشورت */
+  part(hips,cyl(.47,.5,.45),shorts,0,.02,0,1,1,.68);
+  part(hips,sphere(.5),shorts,0,-.16,0,.96,.5,.66);
+
+  /* الساقان: فخذ ← ركبة ← ساق ← قدم */
+  this.legs=[];this.knees=[];this.feet=[];
+  for(const s of[-1,1]){
+    const lg=group(hips,s*.27,0,0);
+    part(lg,cyl(.27,.18,THIGH),skin,0,-THIGH/2,0);
+    part(lg,cyl(.30,.25,.68),shorts,0,-.3,0);
+    const kn=group(lg,0,-THIGH,0);
+    part(kn,sphere(.18),skin,0,0,0);
+    part(kn,cyl(.17,.19,.22),skin,0,-.12,0);
+    part(kn,cyl(.20,.11,.9),socks,0,-.66,-.01,1,1,1.05);   /* الجورب وعضلة الساق */
+    part(kn,sphere(.18),socks,0,-.42,-.05,.95,1.7,.95);
+    const ft=group(kn,0,-SHIN,0);
+    part(ft,sphere(.12),socks,0,0,0,1,1,1,false);
+    part(ft,sphere(.17),boot,0,-.08,.14,.95,.72,2.0);
+    part(ft,cyl(.15,.17,.07),0x222222,0,-.17,.14,.95,1,2.0,false);
+    this.legs.push(lg);this.knees.push(kn);this.feet.push(ft);
+  }
+
+  /* الجذع مع الرقم على الظهر */
+  const spine=this.spine=group(hips,0,.18,0);
+  const trim=isRef?'#111111':'#ffffff';
+  const jm=jersey(shirt,trim,isRef?null:(gk?1:this.number),gk?'#222222':'#ffffff');
+  part(spine,torsoGeo,jm,0,0,0,1,1,.6);
+
+  /* الرقبة والرأس */
+  part(spine,cyl(.17,.21,.36),skin,0,1.6,0);
+  const head=this.head=group(spine,0,1.72,0);
+  part(head,sphere(.36),skin,0,.35,0,.9,1.12,.96);
+  part(head,sphere(.26),skin,0,.19,.08,.98,.75,.95);           /* الفك */
+  part(head,sphere(.07),skin,0,.31,.35,.8,1.2,.9,false);       /* الأنف */
+  for(const s of[-1,1]){
+    part(head,sphere(.045),0xffffff,s*.12,.40,.315,1.2,.8,.6,false);
+    part(head,sphere(.025),0x1a1a1a,s*.12,.40,.345,1,1,.6,false);
+    part(head,sphere(.05),hair,s*.12,.48,.32,1.7,.4,.6,false); /* الحاجب */
+    part(head,sphere(.08),skin,s*.33,.34,0,.55,1.2,.9,false);  /* الأذن */
+  }
+  part(head,sphere(.05),0x8a3b34,0,.17,.325,1.7,.35,.5,false); /* الفم */
+  const cap=GEO.cap||(GEO.cap=new THREE.SphereGeometry(.37,18,10,0,Math.PI*2,0,Math.PI*.5));
+  const style=seed%3;
+  const hc=part(head,cap,hair,0,.44,-.04,.96,style===1?1.35:style===2?.82:1.08,1.02);
+  hc.rotation.x=-.22;
+  part(head,sphere(.3),hair,0,.36,-.11,1.05,1,.85);            /* مؤخرة الرأس */
+  if(style===1)part(head,sphere(.2),hair,0,.7,.08,1.4,.7,1.2); /* قصة مرفوعة */
+  if(seed%4===0)part(head,sphere(.2),hair,0,.12,.13,1.2,.6,.9,false); /* لحية */
+
+  /* الذراعان: كتف ← كوع ← كف */
+  this.arms=[];this.forearms=[];
+  for(const s of[-1,1]){
+    const ar=group(spine,s*.74,1.18,0);
+    part(ar,sphere(.23),shirt,-s*.04,0,0);
+    part(ar,cyl(.19,.16,.46),shirt,0,-.22,0);
+    part(ar,cyl(.145,.12,.5),skin,0,-.62,0);
+    const fa=group(ar,0,-.86,0);
+    part(fa,sphere(.12),skin,0,0,0);
+    part(fa,cyl(.125,.08,.72),gk?shirt:skin,0,-.36,0);
+    part(fa,sphere(gk?.17:.11),hand,0,-.82,0,.8,1.3,1);
+    this.arms.push(ar);this.forearms.push(fa);
+  }
+
+  /* بطاقة المركز */
+  const cv=document.createElement('canvas');cv.width=128;cv.height=48;
+  this.lc=cv;this.lt=new THREE.CanvasTexture(cv);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:this.lt,transparent:true,depthTest:false}));
+  sp.scale.set(4.4,1.65,1);sp.position.y=5.9;sp.renderOrder=10;this.sprite=sp;
+  r.add(sp);
+  scene.add(r);
+};
+
+/* ---- حركة اللاعب ---- */
+const lerp=(a,b,t)=>a+(b-a)*t;
+
+Player.prototype.sync=function(){
+  const m=this.mesh,i=this.inner,sp=len(this.vx,this.vy);
+  const L=this.legs,K=this.knees,Ft=this.feet,A=this.arms,F=this.forearms;
+  const now=performance.now();
+  m.position.set((this.x-W/2)*S,0,(this.y-H/2)*S);
+
+  /* الاتجاه */
+  let th=this.heading,snap=false;
+  if(this.bicycleT>0){th=Math.atan2(this.bicycleDirX,this.bicycleDirY);snap=true}
+  else if(this.sliding>0){th=Math.atan2(this.slideDirX,this.slideDirY);snap=true}
+  else if(this.kickT>0)th=Math.atan2(this.kickDirX,this.kickDirY);
+  else if(sp>.3&&!this.isDown)th=Math.atan2(this.vx,this.vy);
+  if(this.isGK){th=this.team==='red'?Math.PI/2:-Math.PI/2;snap=true}
+  const diff=Math.atan2(Math.sin(th-this.heading),Math.cos(th-this.heading));
+  if(snap)this.heading=th;else this.heading+=diff*.22;
+  m.rotation.y=this.heading;
+
+  i.rotation.set(0,0,0);i.position.y=0;
+  this.hips.position.y=HIP;this.hips.rotation.set(0,0,0);
+  this.spine.rotation.set(0,0,0);this.head.rotation.set(0,0,0);
+  for(let n=0;n<2;n++){Ft[n].rotation.x=0;L[n].rotation.z=0}
+
+  const pose=(l0,k0,l1,k1,a0,f0,a1,f1)=>{
+    L[0].rotation.x=l0;K[0].rotation.x=k0;
+    L[1].rotation.x=l1;K[1].rotation.x=k1;
+    A[0].rotation.x=a0;F[0].rotation.x=f0;
+    A[1].rotation.x=a1;F[1].rotation.x=f1;
+  };
+  const az=(l,r)=>{A[0].rotation.z=-l;A[1].rotation.z=r};
+  az(.12,.12);
+  /* ضبط ارتفاع الحوض حتى تبقى القدم على الأرض */
+  const ground=(lift=0)=>{
+    const ext=n=>THIGH*Math.cos(L[n].rotation.x)+SHIN*Math.cos(L[n].rotation.x+K[n].rotation.x);
+    this.hips.position.y=ANKLE+Math.max(ext(0),ext(1))+lift;
+  };
+
+  if(this.bicycleT>0){
+    const t=1-this.bicycleT/.6;
+    i.rotation.x=-Math.PI*.9*t;
+    i.position.y=Math.sin(t*Math.PI)*2.5;
+    pose(-.4,.9,-1.8,.2,0,-.3,0,-.3);az(1.3,1.3);
+  }else if(this.diveT>0){
+    i.rotation.z=1.35*Math.sign(this.diveV||1)*(this.team==='red'?1:-1);
+    i.position.y=1.6;
+    pose(.2,.3,-.3,.6,-3,0,-3,0);az(.15,.15);
+  }else if(this.isDown){
+    i.rotation.x=-1.5;i.position.y=.5;
+    pose(-.5,.9,-.1,.4,-.4,-.4,-.9,-.6);az(.9,.8);
+  }else if(this.celeb>0){
+    i.position.y=Math.abs(Math.sin(this.celeb*9))*1.4;
+    pose(-.2,.5,.15,.7,-2.8,-.3,-2.8,-.3);az(.5,.5);
+    this.head.rotation.x=-.25;
+  }else if(this.sliding>0){
+    i.rotation.x=-1.25;i.position.y=.2;
+    pose(-.6,1.8,-1.55,.05,.7,-.4,-.3,-.6);az(1.1,1);
+    this.spine.rotation.x=.45;
+  }else if(this.kickT>0){
+    const t=1-this.kickT/.25;
+    let hip,knee;
+    if(t<.3){const u=t/.3;hip=.75*u;knee=1.8*u}
+    else if(t<.6){const u=(t-.3)/.3;hip=lerp(.75,-1.1,u);knee=lerp(1.8,.1,u)}
+    else{const u=(t-.6)/.4;hip=lerp(-1.1,-.9,u)*(1-u*u);knee=.35*Math.sin(u*Math.PI)}
+    const w=Math.sin(Math.min(1,t/.8)*Math.PI);
+    pose(-.2*w,.35*w,hip,knee,-1.1*w,-.5,.9*w,-.5);
+    ground();
+    az(.12+.8*w,.12+.3*w);
+    this.hips.rotation.y=.25*w;
+    this.spine.rotation.set(.15*w,-.4*w,-.12*w);
+    this.head.rotation.x=.3*w;
+    Ft[1].rotation.x=.5*w;
+  }else if(this.jump>0){
+    const w=Math.sin(this.jump/.4*Math.PI);
+    i.position.y=w*1.4;
+    pose(-.3,1.1,.15,.9,-1.2,-.9,-1.2,-.9);az(.8,.8);
+    this.spine.rotation.x=-.2*w;this.head.rotation.x=.4*w;
+  }else{
+    /* مشي ← هرولة ← ركض سريع حسب السرعة */
+    const k=clamp(sp/PLAYER_SPRINT_SPEED,0,1);
+    const move=clamp(sp/.6,0,1);
+    const run=clamp((k-.3)/.7,0,1);
+    const ph=this.walk*.72;
+    const swing=(.4+.55*k)*move;
+    const leg=q=>{
+      const hip=-Math.sin(q)*swing-.22*run;
+      const knee=move*(.12+Math.pow(Math.max(0,Math.cos(q)),1.4)*(.8+1.25*run)
+                 +Math.max(0,-Math.cos(q))*.18);
+      return[hip,knee];
     };
-    const az=(l,r)=>{A[0].rotation.z=-l;A[1].rotation.z=r};
-    az(.08,.08);
-    
-    if(this.bicycleT>0){
-      const t=1-this.bicycleT/.6;
-      i.rotation.x=-Math.PI*.9*t;
-      i.position.y=Math.sin(t*Math.PI)*2.5;
-      pose(-.4,.9,-1.7,.3,0,-.3,0,-.3);az(1.3,1.3);
-    }else if(this.diveT>0){
-      i.rotation.z=1.35*Math.sign(this.diveV||1)*(this.team==='red'?1:-1);
-      i.position.y=1.6;
-      pose(.2,.2,-.2,.3,-3,0,-3,0);az(.15,.15);
-    }else if(this.isDown){
-      i.rotation.x=-1.5;i.position.y=.5;
-      pose(.3,.4,-.1,.7,-.4,-.2,-.4,-.2);az(.8,.8);
-    }else if(this.celeb>0){
-      i.position.y=Math.abs(Math.sin(this.celeb*9))*1.6;
-      pose(.1,.1,.1,.1,-2.9,-.2,-2.9,-.2);az(.5,.5);
-    }else if(this.sliding>0){
-      i.rotation.x=-1.3;i.position.y=.25;
-      pose(-.5,1.5,-1.6,0,.5,-.3,.5,-.3);az(1,1);
-    }else if(this.kickT>0){
-      const t=1-this.kickT/.25;
-      let hipX,kneeX;
-      if(t<.3){const u=t/.3;hipX=.7*u;kneeX=1.5*u}
-      else if(t<.6){const u=(t-.3)/.3;hipX=.7-2.2*u;kneeX=1.5*(1-u)}
-      else{const u=(t-.6)/.4;hipX=-1.5*(1-u);kneeX=.1*(1-u)}
-      const lean=Math.sin(Math.min(1,t/.7)*Math.PI);
-      i.rotation.x=-.22*lean;
-      pose(.15,.25,hipX,kneeX,-1.0*lean,-.45,.8*lean,-.45);
-      az(.4,.4);
-    }else if(this.jump>0){
-      const jt=this.jump/.4;
-      i.rotation.x=-.15;
-      i.position.y=Math.sin(jt*Math.PI)*1.4;
-      pose(-.35,1.0,-.25,.8,-1.7,-.3,-1.7,-.3);az(.6,.6);
-    }else{
-      const amp=clamp(sp/(PLAYER_SPRINT_SPEED*.8),0,1);
-      const stride=amp*.85,s=Math.sin(this.walk),c=Math.cos(this.walk);
-      const bodyLean=sp*.1+amp*.12;
-      const legF=s*stride,legB=-s*stride;
-      const kneeF=Math.max(0,-c)*amp*1.5;
-      const kneeB=Math.max(0,c)*amp*1.5;
-      const armF=-s*amp*.9,armB=s*amp*.9;
-      const elbow=-.25-amp*.55;
-      pose(legF,kneeF,legB,kneeB,armF,elbow,armB,elbow);
-      i.rotation.x=bodyLean;
-      i.position.y=-(2.1*(1-Math.cos(amp*Math.abs(s))))*.75;
-      i.rotation.z=Math.sin(this.walk)*amp*.05;
+    const a=leg(ph),b=leg(ph+Math.PI);
+    const arm=(.35+.75*k)*move;
+    const elbow=-(.25+.2*move+1.1*run);
+    const s=Math.sin(ph);
+    const breathe=Math.sin(now*.002+this.number)*.025*(1-move);
+    pose(a[0],a[1],b[0],b[1],
+         s*arm+.05,elbow+s*.2*move,-s*arm+.05,elbow-s*.2*move);
+    ground(Math.abs(Math.cos(ph))*.14*run);   /* لحظة الطيران في الركض */
+    Ft[0].rotation.x=-(a[0]+a[1])*.55;
+    Ft[1].rotation.x=-(b[0]+b[1])*.55;
+    az(.14+.06*run,.14+.06*run);
+    /* التفاف الكتفين عكس الحوض وميلان الجسم */
+    this.hips.rotation.y=s*.12*move;
+    this.spine.rotation.set(.06*move+.24*run+breathe,-s*.26*move,0);
+    this.head.rotation.set(-.16*run,s*.14*move,0);
+    i.rotation.z=clamp(-diff*.22,-.2,.2)*run;  /* ميلان في المنعطفات */
+    if(this.isGK&&move<.5){                    /* وقفة استعداد الحارس */
+      pose(-.45,.8,-.45,.8,-.75,-.9,-.75,-.9);
+      L[0].rotation.z=-.14;L[1].rotation.z=.14;
+      ground(breathe);
+      az(.45,.45);this.spine.rotation.x=.3;this.head.rotation.x=-.2;
     }
   }
-}
+};
+
+/* لا زحلقة أثناء امتلاك الكرة */
+const ownsBall=p=>p.hasBall&&ball.lastTouch===p&&dist(p.x,p.y,ball.x,ball.y)<45;
 
 /* ================== فيزياء الكرة ================== */
 const ball={
@@ -1935,6 +2038,7 @@ function updateHUD(){
   const c=OG()?getG():getControlled(),sb=$('sb');
   sb.style.width=c.stamina+'%';
   sb.style.background=c.stamina>50?'#4ecca3':c.stamina>20?'#ffd93d':'#ff4444';
+  $('bsl').style.opacity=(!OG()&&ownsBall(c))?'.3':'1';
   const nowT=performance.now();
   fill.style.width=passCharging?Math.min(100,(nowT-passT0)/7)+'%':'0';
   const f2=$('fill2');
@@ -2034,6 +2138,7 @@ const STEP=1/60;
 
 function step(dt){
   if(OG())return;
+  if(!online.on&&matchMedia('(orientation: portrait) and (pointer: coarse)').matches)return;
   if(freezeTimer>0){
     freezeTimer-=dt;
     if(freezeTimer<=0){freezeTimer=0;freezeReason=''}
@@ -2786,6 +2891,23 @@ setInterval(()=>{
   else netWarn='';
 },1000);
 
+
+
+/* ================== الوضع العرضي ================== */
+const touch=matchMedia('(pointer: coarse)');
+const portrait=matchMedia('(orientation: portrait) and (pointer: coarse)');
+
+async function goLandscape(){
+  if(!touch.matches)return;
+  try{
+    const el=document.documentElement;
+    if(!document.fullscreenElement&&el.requestFullscreen)await el.requestFullscreen();
+  }catch(_){}
+  try{await screen.orientation.lock('landscape')}catch(_){}  /* الآيفون لا يدعم القفل */
+}
+$('bland').addEventListener('click',goLandscape);
+$('mcpu').addEventListener('click',goLandscape);
+$('monl').addEventListener('click',goLandscape);
 
 
 /* ================== بدء ================== */
